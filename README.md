@@ -56,7 +56,8 @@ that reports only stored rows and states what was excluded. Phase 11 adds the
 opt-in `alerts` loop: it runs the same `hunt` + `recommend` analysis periodically,
 sends the top risk-approved opportunities as outbound advisories, and records
 deliveries so a token is not announced twice in the same window. Phase 12 adds a
-Docker Compose deployment for `scan`, `social` and `alerts`. The alert loop never
+Docker Compose deployment for `scan`, `social` and `alerts`; a GitHub Action
+publishes the image to `ghcr.io/aglegendery/coinhunter:latest`. The alert loop never
 trades, signs or reads chat input; scores remain experimental ranks.
 
 ## Requirements

@@ -73,6 +73,12 @@ npm run alerts:once -- --json
 
 ## 4) Start with Docker Compose
 
+A GitHub Action publishes the image to
+`ghcr.io/aglegendery/coinhunter:latest` on every push to `main` (and on manual
+dispatch). The image contains no `.env` or database. To use the published image
+instead of building locally, add `image: ghcr.io/aglegendery/coinhunter:latest`
+to each service in `docker-compose.yml` and remove `build: .`.
+
 ```bash
 docker compose up -d                                  # scan only
 docker compose --profile social up -d                 # + social feeds
