@@ -1,0 +1,64 @@
+# Pump AI Hunter — advisory-only server deployment.
+#
+# Only the three permitted foreground loops run here. There is deliberately NO
+# timer, cron or unit that places, signs or schedules a trade. `alerts` is
+# opt-in: start it with `--profile alerts`. `social` is opt-in: `--profile social`.
+#
+# Before starting: copy .env.example to .env, chmod 600 .env, fill in the
+# Telegram delivery credentials and configure the risk policy (docs/DEPLOYMENT.md).
+
+x-common: &common
+  build: .
+  env_file: .env
+  volumes:
+    - ./.env:/app/.env:ro
+    - ./data:/app/data
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: 3
+
+services:
+  migrate:
+    <<: *common
+    command: ["node", "dist/index.js", "db:migrate"]
+    restart: "no"
+
+  scan:
+    <<: *common
+    command: ["node", "dist/index.js", "scan"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "dist/index.js", "doctor"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+
+  social:
+    <<: *common
+    command: ["node", "dist/index.js", "social"]
+    restart: unless-stopped
+    profiles: ["social"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  alerts:
+    <<: *common
+    command: ["node", "dist/index.js", "alerts"]
+    restart: unless-stopped
+    profiles: ["alerts"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "dist/index.js", "doctor"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 30s

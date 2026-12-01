@@ -1,0 +1,109 @@
+{
+  "version": "0.1.0-research",
+  "experimental": true,
+  "validated": false,
+  "source": "docs/RESEARCH-EARLY-SIGNALS.md",
+  "reviewedAt": "2026-11-28",
+  "notes": "Every number in this file is an unvalidated research hypothesis. It is loaded as data, never hardcoded, and must stay disabled until paper trading plus historical outcome labels validate it. On 2026-11-30 a live scan produced 148 market snapshots with zero at or above the old $3000 candidate floor (max ~$2314, median well under $300), so minLiquidityUsd was lowered to $100 as an experimental observation, not a validated rule. Near-zero reported liquidity (<$1) is treated as partial evidence by the pump.fun adapter.",
+  "observation": {
+    "windowsMinutes": [5, 10, 30],
+    "toleranceSeconds": 60,
+    "requireObservedOnly": true
+  },
+  "freshness": {
+    "marketSnapshotMaxAgeSeconds": 120,
+    "solPriceMaxAgeSeconds": 120,
+    "socialTrendMaxAgeSeconds": 3600
+  },
+  "opportunityWeights": {
+    "socialMomentum": 20,
+    "buyerGrowth": 20,
+    "tradingVolume": 15,
+    "holderDistribution": 15,
+    "liquidityExitQuality": 15,
+    "creatorWalletRisk": 10,
+    "marketMomentum": 5
+  },
+  "scoreBands": {
+    "rejectBelow": 60,
+    "watchlistMin": 60,
+    "proposalMin": 75
+  },
+  "rugRiskBands": {
+    "lowMax": 25,
+    "mediumMax": 50,
+    "highMax": 75
+  },
+  "signal": {
+    "version": "0.1.0-research",
+    "hunt": {
+      "candidateLimit": 20,
+      "chainLimit": 8,
+      "minAgeMinutes": 1,
+      "maxAgeMinutes": 120,
+      "minLiquidityUsd": 100,
+      "maxMarketCapUsd": 500000,
+      "includeGraduated": false
+    },
+    "filters": {
+      "minOpportunityScore": 55,
+      "maxRugRiskScore": 60,
+      "minConfidence": 0.35,
+      "maxMarketCapToLiquidity": 80,
+      "maxTop10HolderPct": 75
+    },
+    "targets": {
+      "entrySlippageBps": 150,
+      "stopLossPct": 18,
+      "invalidationPct": 22,
+      "target1Pct": 30,
+      "target2Pct": 60,
+      "target3Pct": 120,
+      "validForMinutes": 10
+    }
+  },
+  "hardBlockRules": [
+    {
+      "id": "creator_unknown",
+      "description": "Creator wallet has no observed launch history. Unknown is treated as unsafe by default.",
+      "enabled": false,
+      "params": { "minObservedLaunches": 1 }
+    },
+    {
+      "id": "creator_prior_rug",
+      "description": "Creator wallet is linked to at least one labelled rug launch.",
+      "enabled": false,
+      "params": { "maxPriorRugs": 0 }
+    },
+    {
+      "id": "early_cluster_holding_high",
+      "description": "Early buyer cluster still holds too much supply at T+10.",
+      "enabled": false,
+      "params": { "maxHoldingT10Pct": 60 }
+    },
+    {
+      "id": "liquidity_below_minimum",
+      "description": "Liquidity is below the configured USD minimum.",
+      "enabled": false,
+      "params": { "minLiquidityUsd": 5000 }
+    },
+    {
+      "id": "curve_stalled",
+      "description": "Bonding curve progress stalled between T+10 and T+30.",
+      "enabled": false,
+      "params": { "minProgressDeltaPct": 5 }
+    },
+    {
+      "id": "few_independent_buyers",
+      "description": "Too few independent participants (clusters collapsed) at T+10.",
+      "enabled": false,
+      "params": { "minIndependentBuyers": 10 }
+    },
+    {
+      "id": "post_migration_dump",
+      "description": "Early cluster sold a large share within the first post-migration bucket.",
+      "enabled": false,
+      "params": { "maxEarlyClusterSoldPct": 70 }
+    }
+  ]
+}
