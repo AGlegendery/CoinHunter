@@ -1,3 +1,5 @@
+import { prepareAiReviews } from '../ai/review.js';
+import type { AiClient } from '../ai/types.js';
 import type { AppConfig } from '../config/index.js';
 import type { Thresholds } from '../config/thresholds.js';
 import { systemClock, type Clock } from '../core/clock.js';
@@ -90,6 +92,8 @@ export interface HuntCommandOptions {
   readonly print?: (line: string) => void;
   readonly signal?: AbortSignal;
   readonly webSocketFactory?: WebSocketFactory;
+  readonly aiClient?: AiClient;
+  readonly aiFetch?: typeof fetch;
   /** Test override: force refresh off without changing argv. */
   readonly refresh?: boolean;
 }
@@ -150,12 +154,24 @@ export async function runHuntCommand(options: HuntCommandOptions): Promise<numbe
       refreshError = outcome.error;
     }
 
+    const clock = options.clock ?? systemClock;
+    const aiReviews = await prepareAiReviews({
+      database,
+      config: options.config,
+      clock,
+      client: options.aiClient,
+      fetch: options.aiFetch,
+      signal: options.signal,
+      limit: args.limit,
+    });
+
     const result = runHunt({
       database,
       config: options.config,
-      clock: options.clock ?? systemClock,
+      clock,
       logger,
       limit: args.limit,
+      aiReviews,
     });
 
     if (args.json) {
@@ -246,6 +262,12 @@ function formatTarget(index: number, target: HuntTarget): string {
       `${formatPrice(target.target3Usd)}  review=${new Date(target.reviewAtMs).toISOString()}`,
   ];
 
+  if (target.aiReview) {
+    lines.push(
+      `   ai=${target.aiReview.provider}/${target.aiReview.model}  ` +
+        `verdict=${target.aiReview.verdict ?? 'unavailable'}  ${target.aiReview.summary}`,
+    );
+  }
   for (const reason of target.reasons.slice(0, 6)) lines.push(`   + ${reason}`);
   for (const risk of target.risks.slice(0, 6)) lines.push(`   - ${risk}`);
 

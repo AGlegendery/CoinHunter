@@ -17,7 +17,12 @@ import {
   labelLaunchOutcome,
   recordLaunch,
 } from '../src/database/repositories/creators.repository.js';
-import { insertAnalysis, insertSignal } from '../src/database/repositories/analyses.repository.js';
+import {
+  getAiReviewByAnalysis,
+  insertAiReview,
+  insertAnalysis,
+  insertSignal,
+} from '../src/database/repositories/analyses.repository.js';
 import { getSettings, updateSettings } from '../src/database/repositories/settings.repository.js';
 import {
   insertCurveSnapshot,
@@ -38,11 +43,11 @@ function freshDatabase() {
 }
 
 describe('schema', () => {
-  it('creates exactly 22 application tables and keeps migration metadata separate', () => {
+  it('creates exactly 23 application tables and keeps migration metadata separate', () => {
     const database = createTestDatabase();
     const tables = listUserTables(database);
 
-    expect(tables).toHaveLength(22);
+    expect(tables).toHaveLength(23);
     expect(tables).not.toContain(MIGRATIONS_TABLE);
     expect(tableExists(database, MIGRATIONS_TABLE)).toBe(true);
     expect(getAppliedMigrationVersions(database)).toEqual([
@@ -53,6 +58,7 @@ describe('schema', () => {
       '005_manual_trades',
       '006_paper_trading',
       '007_alerts',
+      '008_ai_reviews',
     ]);
     expect(listViews(database)).toEqual(['v_participation_summary']);
   });
@@ -77,8 +83,9 @@ describe('schema', () => {
       '005_manual_trades',
       '006_paper_trading',
       '007_alerts',
+      '008_ai_reviews',
     ]);
-    expect(listUserTables(database)).toHaveLength(22);
+    expect(listUserTables(database)).toHaveLength(23);
   });
 
   it('detects checksum drift for an already applied migration', () => {
@@ -620,5 +627,82 @@ describe('system logs', () => {
     );
     expect(row?.event).toBe('source_unavailable');
     expect(row?.detail_json).toContain('dexscreener');
+  });
+});
+
+describe('ai_reviews schema', () => {
+  it('persists one review per analysis and enforces provider, verdict and uniqueness constraints', () => {
+    const database = freshDatabase();
+    const analysisId = insertAnalysis(
+      database,
+      {
+        tokenMint: MINT,
+        createdAtMs: TEST_NOW_MS,
+        algorithmVersion: 'hunt-0.1.0',
+        status: 'complete',
+        opportunityScore: 70,
+        rugRiskScore: 30,
+        confidence: 0.7,
+        dataQuality: 'complete',
+      },
+      [
+        {
+          featureName: 'liquidity_to_market_cap',
+          rawValue: 0.1,
+          normalizedValue: 40,
+          provenance: provenance(),
+        },
+      ],
+    );
+
+    insertAiReview(database, {
+      analysisId,
+      tokenMint: MINT,
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      verdict: 'neutral',
+      confidence: 0.65,
+      summary: 'Mixed evidence.',
+      reasons: ['steady volume'],
+      risks: ['concentrated holders'],
+      failureCode: null,
+      source: 'ai:openai',
+      sourceFetchedAtMs: TEST_NOW_MS,
+      sourceStatus: 'ok',
+      dataQuality: 'complete',
+    });
+
+    const row = getAiReviewByAnalysis(database, analysisId);
+    expect(row?.provider).toBe('openai');
+    expect(row?.verdict).toBe('neutral');
+    expect(row?.source_status).toBe('ok');
+
+    expect(() =>
+      insertAiReview(database, {
+        analysisId,
+        tokenMint: MINT,
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        verdict: 'favorable',
+        confidence: 0.8,
+        summary: 'Duplicate.',
+        reasons: [],
+        risks: [],
+        failureCode: null,
+        source: 'ai:openai',
+        sourceFetchedAtMs: TEST_NOW_MS,
+        sourceStatus: 'ok',
+        dataQuality: 'complete',
+      }),
+    ).toThrow(/UNIQUE/i);
+
+    expect(() =>
+      database.driver.run(
+        `INSERT INTO ai_reviews
+           (analysis_id, token_mint, provider, model, verdict, confidence, summary, source, source_fetched_at_ms, source_status, data_quality)
+         VALUES (?, ?, 'unknown_provider', 'm', 'favorable', 0.5, 's', 'ai:x', ?, 'ok', 'complete')`,
+        [analysisId, MINT, TEST_NOW_MS],
+      ),
+    ).toThrow(/CHECK/i);
   });
 });

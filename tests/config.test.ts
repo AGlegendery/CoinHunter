@@ -148,6 +148,30 @@ describe('environment configuration', () => {
   it('rejects an invalid RPC url', () => {
     expect(() => parseEnv({ NODE_ENV: 'test', SOLANA_RPC_URL: 'not-a-url' })).toThrow();
   });
+
+  it('keeps AI analysis disabled by default and warns on misconfiguration', () => {
+    const defaults = parseEnv({ NODE_ENV: 'test' });
+    expect(defaults.env.ENABLE_AI_ANALYSIS).toBe(false);
+    expect(defaults.env.AI_REQUIRED).toBe(false);
+    expect(defaults.env.AI_PROVIDER).toBe('openai');
+
+    const missingKey = parseEnv({
+      NODE_ENV: 'test',
+      ENABLE_AI_ANALYSIS: 'true',
+      AI_REQUIRED: 'true',
+    });
+    const text = missingKey.warnings.join(' ');
+    expect(text).toContain('AI_API_KEY is not set');
+    expect(text).toContain('fail closed');
+    expect(text).toContain('never replace opportunity/rug ranks');
+
+    const requiredWhileDisabled = parseEnv({
+      NODE_ENV: 'test',
+      ENABLE_AI_ANALYSIS: 'false',
+      AI_REQUIRED: 'true',
+    });
+    expect(requiredWhileDisabled.warnings.join(' ')).toContain('AI_REQUIRED has no effect');
+  });
 });
 
 describe('social configuration', () => {

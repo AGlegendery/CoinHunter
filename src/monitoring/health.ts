@@ -13,6 +13,7 @@ import { summarizeSources } from './source-registry.js';
 
 export const EXPECTED_USER_TABLES = [
   'ai_analyses',
+  'ai_reviews',
   'alert_deliveries',
   'creator_launches',
   'creators',
@@ -165,6 +166,19 @@ export function collectHealth(options: CollectHealthOptions): HealthReport {
     detail: config.env.ENABLE_AUTO_ALERTS
       ? `enabled; interval=${config.env.ALERT_INTERVAL_MS}ms; top=${config.env.ALERT_TOP_N}; outbound-only; no trading`
       : 'disabled (set ENABLE_AUTO_ALERTS=true for the opt-in advisory loop)',
+  });
+
+  checks.push({
+    id: 'ai',
+    status:
+      config.env.ENABLE_AI_ANALYSIS && !config.env.AI_API_KEY
+        ? 'warn'
+        : 'ok',
+    detail: config.env.ENABLE_AI_ANALYSIS
+      ? `enabled; provider=${config.env.AI_PROVIDER}; model=${config.env.AI_MODEL}; ` +
+        `key=${config.env.AI_API_KEY ? 'set' : 'missing'}; ` +
+        `required=${config.env.AI_REQUIRED}; advisory-only`
+      : 'disabled (set ENABLE_AI_ANALYSIS=true for optional hunt reviews)',
   });
 
   checks.push({

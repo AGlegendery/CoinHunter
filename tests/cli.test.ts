@@ -11,14 +11,16 @@ import { upsertSocialSourceState } from '../src/database/repositories/social.rep
 import { createTestDatabase, testConfig } from './helpers.js';
 
 describe('db:migrate command', () => {
-  it('creates the database file and reports 22 tables', () => {
+  it('creates the database file and reports 23 tables', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pah-cli-'));
     const dbPath = join(dir, 'test.db');
     const result = runMigrate({ config: testConfig({ DB_PATH: dbPath }), cwd: dir, nowMs: 1 });
 
     expect(result.exitCode).toBe(0);
-    expect(result.output).toContain('001_init, 002_research, 003_social, 004_risk, 005_manual_trades, 006_paper_trading');
-    expect(result.output).toContain('22 application tables');
+    expect(result.output).toContain(
+      '001_init, 002_research, 003_social, 004_risk, 005_manual_trades, 006_paper_trading, 007_alerts, 008_ai_reviews',
+    );
+    expect(result.output).toContain('23 application tables');
     expect(result.output).toContain('v_participation_summary');
   });
 
@@ -146,7 +148,7 @@ describe('real CLI process', () => {
     });
 
     expect(output).toContain('Pump AI Hunter - doctor (offline)');
-    expect(output).toContain('22 application tables');
+    expect(output).toContain('23 application tables');
     expect(output).toContain('Result: OK');
   });
 
@@ -181,6 +183,6 @@ describe('doctor integration with a real file', () => {
 
     const result = runDoctor({ config: testConfig({ DB_PATH: dbPath }), cwd: dir });
     expect(result.exitCode).toBe(0);
-    expect(result.output).toContain('22 application tables');
+    expect(result.output).toContain('23 application tables');
   });
 });

@@ -38,6 +38,7 @@ changing the safety model:
 | 10 | Backtest / dashboard | Complete | Read-only replay, explicit exclusions, static HTML; 11 offline tests |
 | 11 | Advisory alert loop | Complete | Opt-in `alerts` foreground loop, top-N deduped outbound advisories, 007 ledger |
 | 12 | Server deployment | Complete | Docker Compose supervises only `scan`, `social`, `alerts`; no trading scheduler |
+| 13 | Optional AI review slot | Complete | Opt-in `openai`/`anthropic`/`codex` review in `hunt`, `008_ai_reviews`, fail-closed `AI_REQUIRED`, `tests/ai.test.ts` |
 
 ## Completed phases — do not re-derive
 
@@ -228,11 +229,35 @@ exposed, no cron/systemd timer calls `hunt`, `recommend` or a trade, `.env` stay
 on the host at mode 600, and the SQLite WAL lives in a mounted `./data` volume.
 `docs/DEPLOYMENT.md` covers configuration, backups, logs and secret hygiene.
 
+## Phase 13 — Optional AI review slot (complete)
+
+**Goal.** Let an operator opt in to a bounded LLM second-opinion review of candidates
+that already passed `hunt`'s deterministic data-quality, hard-block and score gates,
+without ever turning the model into a price inventor, probability estimator or trader.
+
+**Contract.** `src/ai/client.ts` supports three provider slots (`openai`, `anthropic`,
+`codex` OpenAI-compatible) behind `ENABLE_AI_ANALYSIS=true` and `AI_API_KEY`.
+`src/ai/review.ts` (`prepareAiReviews`) consumes `buildHuntAiReviewInputs` so the
+model sees real deterministic ranks, reasons, risks and extracted features. Reviews are
+persisted with provenance in `ai_reviews` (`008_ai_reviews.sql`) and surfaced on
+`HuntTarget`, `Recommendation`, `hunt`, `recommend`, `telegram`, `alerts`, `doctor`
+and `status`. With `AI_REQUIRED=true`, missing, unavailable or `unfavorable` verdicts
+fail closed and block the target before signal creation. `AI_API_KEY` is never logged,
+printed or exposed in error messages.
+
+**Acceptance criteria.**
+1. With `ENABLE_AI_ANALYSIS=false`, zero AI network requests are made and deterministic
+   `hunt` behaviour is unchanged.
+2. Fake-client and fake-fetch offline tests cover all three provider slots, schema
+   validation, key non-disclosure on failure, provenance persistence and `AI_REQUIRED`
+   fail-closed blocking.
+3. `npm run typecheck`, `npm test`, `npm run build` and `npm run scan:secrets` pass.
+
 ## Sequencing rules
 
 - One phase at a time. Do not start a later phase while an earlier one has failing
   checks or untested fail-closed paths.
-- All phases (1–12) are complete. Remaining work is operator validation of the
+- All phases (1–13) are complete. Remaining work is operator validation of the
   experimental research thresholds, not additional features.
 - Every phase ends with: offline tests, updated `README.md` / `docs/*.md`, updated
   `CURRENTSTATE.md` (evidence table + status), a clean secret scan and a rebuilt

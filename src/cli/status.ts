@@ -62,6 +62,15 @@ export function runStatus(options: StatusOptions): CommandResult {
         : safeHost(config.env.SOLANA_RPC_URL),
       heliusConfigured: Boolean(config.env.HELIUS_API_KEY),
       telegramConfigured: Boolean(config.env.TELEGRAM_BOT_TOKEN),
+      aiConfigured: Boolean(config.env.AI_API_KEY),
+    },
+    ai: {
+      enabled: config.env.ENABLE_AI_ANALYSIS,
+      required: config.env.AI_REQUIRED,
+      provider: config.env.AI_PROVIDER,
+      model: config.env.AI_MODEL,
+      configured: Boolean(config.env.AI_API_KEY),
+      advisoryOnly: true,
     },
     telegram: {
       enabled: config.env.ENABLE_TELEGRAM,

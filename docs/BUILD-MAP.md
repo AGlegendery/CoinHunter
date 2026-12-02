@@ -15,6 +15,7 @@ src/index.ts            CLI dispatch, help, signal handling
        ├─ src/simulation/      pure simulated P&L arithmetic (Phase 9)
        ├─ src/backtest/        pure read-only replay report (Phase 10)
        ├─ src/delivery/        outbound-only Telegram client (Phase 7)
+       ├─ src/ai/              optional AI review slot (Phase 13)
        ├─ src/monitoring/      source registry, data-quality gate, health, probe
        ├─ src/sources/         PumpPortal, pump.fun v3, DEX Screener, RPC, RSS
        ├─ src/database/        driver boundary, repositories, migrations
@@ -41,9 +42,10 @@ Rules:
 | Time | `src/core/clock.ts` (`Clock`, `systemClock`, `createFixedClock`, `DAY_MS`, `startOfUtcDay`) |
 | Storage boundary | `src/database/driver.ts`, `driver.sqlite-node.ts` (only `node:sqlite` import), `client.ts` (open/migrate/list tables) |
 | Repositories | `src/database/repositories/*.repository.ts` (tokens, snapshots, creators, wallet, analyses, hunt, settings, trades, signals, social) |
-| Migrations | `src/database/migrations/001_init.sql` … `007_alerts.sql` |
+| Migrations | `src/database/migrations/001_init.sql` … `008_ai_reviews.sql` |
 | Market sources | `src/sources/pumpportal.ts`, `pumpfun.ts`, `dexscreener.ts`, `solana-rpc.ts`, `rss.ts`, `types.ts`, `index.ts` |
 | Scanner | `src/scanner/discovery.ts`, `cycle.ts`, `scanner.ts`, `social.ts`, `social-matcher.ts`, `hunt.ts` |
+| AI review (Phase 13) | `src/ai/types.ts`, `src/ai/client.ts`, `src/ai/review.ts`, `008_ai_reviews.sql`, `tests/ai.test.ts` |
 | Quality gate | `src/monitoring/data-quality.ts` (always on), `source-registry.ts`, `health.ts`, `probe.ts` |
 | Risk (Phase 5) | `src/risk/engine.ts`, `src/cli/risk.ts`, `repositories/settings.repository.ts`, `repositories/trades.repository.ts` |
 | Recommendations (Phase 6) | `src/recommendation/engine.ts`, `src/cli/recommend.ts`, `src/cli/refresh.ts`, `src/cli/hunt.ts` |
@@ -91,7 +93,7 @@ cli/recommend.ts ──> runHunt() ──> HuntTarget[]
 `risk_daily_pnl_unknown`, `risk_liquidity_missing`, `risk_not_configured` and every
 other blocker produce `suggestedInvestmentUsd: null`. Warnings are never approvals.
 
-## 4. Schema map (22 application tables, 7 migrations)
+## 4. Schema map (23 application tables, 8 migrations)
 
 | Migration | Tables / changes |
 | --- | --- |
@@ -102,6 +104,7 @@ other blocker produce `suggestedInvestmentUsd: null`. Warnings are never approva
 | `005_manual_trades.sql` | `trades.dedupe_key` (unique index) and `trades.source` (`manual` only); P&L stays nullable |
 | `006_paper_trading.sql` | `paper_trades` with observed-mark provenance, `simulated`-only values, `simulated_pnl_usd` |
 | `007_alerts.sql` | `alert_deliveries`: outbound advisory ledger, per-chat dedupe, `sent`/`failed` only |
+| `008_ai_reviews.sql` | `ai_reviews`: optional AI review verdicts with external provenance linked to `ai_analyses` |
 
 Key constraints to preserve:
 - All application tables `STRICT`; money USD only; no SOL column.
@@ -161,8 +164,7 @@ and README + architecture doc updates.
 | Backtest (Phase 10) | `cli/backtest.ts` + `backtest/engine.ts` + `tests/backtest.test.ts` | Historical fabrication, score-as-probability language, external analytics |
 | Telegram delivery (Phase 7) | `cli/telegram.ts` + injectable delivery client + `tests/cli-telegram.test.ts` | Wallet-secret rejection in `config/env.ts`; no trading commands in chat |
 | Advisory alerts (Phase 11) | `alerts/engine.ts` + `cli/alerts.ts` + `delivery/alert-message.ts` + `tests/alerts.test.ts` | No trading/signing, no inbound commands, no scheduler that places an order |
-| Paper trading (Phase 9) | New `simulation/` layer + `tests/simulation.test.ts` | Real `trades` writes, realized P&L semantics, risk limits |
-| Backtest/dashboard (Phase 10) | New replay CLI + read-only tests | Historical data fabrication; score-as-probability language |
+| AI review slot (Phase 13) | `ai/types.ts` + `ai/client.ts` + `ai/review.ts` + `scanner/hunt.ts` + `tests/ai.test.ts` | Deterministic ranks/risk engine; never invent metrics or leak `AI_API_KEY` |
 
 ## 7. Test map
 
@@ -187,14 +189,18 @@ and README + architecture doc updates.
   recipient, dedupe, abort, advisory text and token non-disclosure.
 - `tests/alert-deliveries.test.ts` — STRICT ledger schema, sent/failed semantics and
   per-chat dedupe.
+- `tests/ai.test.ts` — AI client slots (`openai`/`anthropic`/`codex`), schema
+  validation, key non-disclosure, provenance persistence, `AI_REQUIRED` fail-closed
+  blocking, CLI/alert/status integration.
 
 When adding a test, inject fakes; do not call a real endpoint. Update the counts in
 `CURRENTSTATE.md` and `docs/ARCHITECTURE.md` after the suite changes.
 
 ## 8. Status after the final phase
 
-All phases (1–12) are implemented. Phases 7–10 are outbound-only Telegram, manual
+All phases (1–13) are implemented. Phases 7–10 are outbound-only Telegram, manual
 trade tracking, paper trading and the read-only backtest/dashboard; Phase 11 is the
-opt-in advisory alert loop and Phase 12 is Docker Compose deployment. Remaining work
-is operator validation of the experimental research thresholds, not new features.
-Keep the same injection, provenance and fail-closed patterns used by Phases 5–12.
+opt-in advisory alert loop; Phase 12 is Docker Compose deployment; Phase 13 is the
+opt-in AI review slot for `hunt`. Remaining work is operator validation of the
+experimental research thresholds, not new features. Keep the same injection,
+provenance and fail-closed patterns used by Phases 5–13.

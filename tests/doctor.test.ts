@@ -10,7 +10,7 @@ describe('doctor (offline)', () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.output).toContain('Pump AI Hunter - doctor (offline)');
-    expect(result.output).toContain('22 application tables');
+    expect(result.output).toContain('23 application tables');
     expect(result.output).toContain('manual-only: no signing, no private keys, no automated orders');
     expect(result.output).toContain('Result: OK');
   });

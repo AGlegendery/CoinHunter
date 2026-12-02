@@ -209,3 +209,73 @@ export function updateSignalRecommendation(
   );
   return result.changes > 0;
 }
+
+export interface AiReviewInsertInput {
+  readonly analysisId: number;
+  readonly tokenMint: string;
+  readonly provider: 'openai' | 'anthropic' | 'codex';
+  readonly model: string;
+  readonly verdict: 'favorable' | 'neutral' | 'unfavorable' | null;
+  readonly confidence: number | null;
+  readonly summary: string;
+  readonly reasons: readonly string[];
+  readonly risks: readonly string[];
+  readonly failureCode: string | null;
+  readonly source: string;
+  readonly sourceFetchedAtMs: number;
+  readonly sourceStatus: 'ok' | 'degraded' | 'failed' | 'unknown';
+  readonly dataQuality: DataQuality;
+}
+
+export interface AiReviewRow {
+  readonly id: number;
+  readonly analysis_id: number;
+  readonly token_mint: string;
+  readonly provider: 'openai' | 'anthropic' | 'codex';
+  readonly model: string;
+  readonly verdict: 'favorable' | 'neutral' | 'unfavorable' | null;
+  readonly confidence: number | null;
+  readonly summary: string;
+  readonly reasons_json: string;
+  readonly risks_json: string;
+  readonly failure_code: string | null;
+  readonly source: string;
+  readonly source_fetched_at_ms: number;
+  readonly source_status: 'ok' | 'degraded' | 'failed' | 'unknown';
+  readonly data_quality: DataQuality;
+}
+
+/**
+ * Persists an optional AI review linked to an existing `ai_analyses` row, with
+ * full external provenance. Never modifies deterministic scores.
+ */
+export function insertAiReview(database: Database, input: AiReviewInsertInput): number {
+  const result = database.driver.run(
+    `INSERT INTO ai_reviews (
+       analysis_id, token_mint, provider, model, verdict, confidence, summary,
+       reasons_json, risks_json, failure_code, source, source_fetched_at_ms,
+       source_status, data_quality
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      input.analysisId,
+      input.tokenMint,
+      input.provider,
+      input.model,
+      input.verdict,
+      input.confidence,
+      input.summary,
+      JSON.stringify(input.reasons),
+      JSON.stringify(input.risks),
+      input.failureCode,
+      input.source,
+      input.sourceFetchedAtMs,
+      input.sourceStatus,
+      input.dataQuality,
+    ],
+  );
+  return Number(result.lastInsertRowid);
+}
+
+export function getAiReviewByAnalysis(database: Database, analysisId: number): AiReviewRow | undefined {
+  return database.driver.get<AiReviewRow>('SELECT * FROM ai_reviews WHERE analysis_id = ?', [analysisId]);
+}

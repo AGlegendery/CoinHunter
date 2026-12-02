@@ -24,6 +24,7 @@ index.ts (CLI)
    +-- simulation/     pure arithmetic for simulated P&L, never realized
    +-- backtest/       pure read-only replay report over stored rows
    +-- delivery/       outbound-only Telegram client, injectable in tests
+   +-- ai/             optional AI review slot for hunt (Phase 13)
    +-- sources/        PumpPortal, pump.fun v3, DEX Screener, Solana RPC, RSS
    +-- monitoring/     source registry, data-quality gate, health, probe
    +-- database/       driver boundary + repositories + migrations
@@ -69,7 +70,7 @@ The driver enables `foreign_keys`, `busy_timeout` and (for file databases) WAL.
 
 ### Schema
 
-22 application tables in seven migrations:
+23 application tables in eight migrations:
 
 - `001_init.sql` — tokens, market_snapshots, social_mentions, social_trends,
   ai_analyses, signals, user_settings, trades, trade_events, watchlist, system_logs
@@ -85,6 +86,8 @@ The driver enables `foreign_keys`, `busy_timeout` and (for file databases) WAL.
   `simulated_pnl_usd`; separated from `trades` so risk cannot read simulations
 - `007_alerts.sql` — `alert_deliveries`, an outbound-only advisory delivery ledger
   with per-chat dedupe; it never writes a signal, trade or portfolio row
+- `008_ai_reviews.sql` — `ai_reviews`, optional AI review verdicts with external
+  provenance linked to `ai_analyses`; never modifies deterministic scores
 - plus one view, `v_participation_summary`
 
 Migration metadata lives in `schema_migrations`, which is intentionally **not**
@@ -533,7 +536,7 @@ CLI; no HTTP port is exposed and no timer places or signs a trade. See
 
 ## Testing
 
-- 29 test files, 334 tests, all offline
+- 30 test files, 345 tests, all offline
 - `tests/setup.ts` replaces `fetch` with a thrower for the whole suite
 - HTTP-dependent code is tested by injecting a fake `fetch` or a fake JSON client
 - the websocket is tested with an injected socket factory, never a real connection
@@ -560,6 +563,22 @@ CLI; no HTTP port is exposed and no timer places or signs a trade. See
   recipient, dedupe, abort, advisory text and token non-disclosure
 - `alert-deliveries` tests cover the STRICT ledger, sent/failed semantics and
   per-chat dedupe
+- `ai` tests cover the three provider slots (`openai`, `anthropic`, `codex`), schema
+  validation, API key non-disclosure, real deterministic input wiring, `ai_reviews`
+  provenance persistence, `AI_REQUIRED` fail-closed blocking, and CLI/alert output
+
+## Optional AI review slot (Phase 13)
+
+`ENABLE_AI_ANALYSIS=true` enables an opt-in second-opinion review inside `hunt`
+(and commands that compose `hunt`: `recommend`, `telegram`, `alerts`). `src/ai/review.ts`
+uses `buildHuntAiReviewInputs` to extract the deterministic opportunity/rug ranks,
+reasons, risks and features for candidates that already passed the data-quality,
+hard-block and score gates, then calls `AiClient` (`openai`, `anthropic` or
+OpenAI-compatible `codex`). Reviews are persisted in `ai_reviews` (`008_ai_reviews.sql`)
+with external provenance. With `AI_REQUIRED=true`, an unavailable or `unfavorable`
+verdict blocks the target before any signal is created; when disabled or `AI_REQUIRED=false`,
+the deterministic baseline remains unchanged. `AI_API_KEY` is never logged, printed or
+included in error details.
 
 ## Deliberate omissions in the current baseline
 

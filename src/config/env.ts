@@ -113,6 +113,19 @@ export const envSchema = z.object({
   SCAN_DISCOVERY_ENABLED: envBoolean(true),
   SCAN_CHAIN_ENABLED: envBoolean(true),
 
+  /**
+   * Optional AI review slot for hunt. Opt-in and fail-closed: no key means no
+   * review. AI verdicts are advisory and never replace the deterministic ranks;
+   * with AI_REQUIRED=true an absent or negative verdict blocks a target.
+   */
+  ENABLE_AI_ANALYSIS: envBoolean(false),
+  AI_REQUIRED: envBoolean(false),
+  AI_PROVIDER: z.enum(['openai', 'anthropic', 'codex']).default('openai'),
+  AI_API_KEY: optionalCredential,
+  AI_BASE_URL: z.url().default('https://api.openai.com/v1'),
+  AI_MODEL: z.string().min(1).default('gpt-4o-mini'),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(60_000).default(8_000),
+
   /** Experimental research thresholds stay disabled until paper-traded. */
   ALLOW_EXPERIMENTAL_THRESHOLDS: envBoolean(false),
   THRESHOLDS_PATH: z.string().min(1).default('config/thresholds.research.json'),
@@ -222,6 +235,26 @@ export function parseEnv(source: Record<string, string | undefined>): LoadEnvRes
     }
     warnings.push(
       'Telegram delivery is outbound-only: it sends analysis, reads no chat commands and never trades.',
+    );
+  }
+  if (result.data.ENABLE_AI_ANALYSIS) {
+    if (!result.data.AI_API_KEY) {
+      warnings.push(
+        'ENABLE_AI_ANALYSIS=true but AI_API_KEY is not set: AI reviews will be unavailable. Set AI_REQUIRED=false to keep deterministic scoring, or configure the key.',
+      );
+    }
+    if (result.data.AI_REQUIRED && !result.data.AI_API_KEY) {
+      warnings.push(
+        'AI_REQUIRED=true without AI_API_KEY: every hunt target will fail closed until a review is available.',
+      );
+    }
+    warnings.push(
+      'AI reviews are advisory text about stored evidence. They never replace opportunity/rug ranks, never estimate probability of profit and never trade.',
+    );
+  }
+  if (result.data.AI_REQUIRED && !result.data.ENABLE_AI_ANALYSIS) {
+    warnings.push(
+      'AI_REQUIRED=true but ENABLE_AI_ANALYSIS=false: AI_REQUIRED has no effect.',
     );
   }
   if (result.data.ENABLE_AUTO_ALERTS) {

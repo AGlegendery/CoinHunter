@@ -33,6 +33,7 @@ the operator from their own wallet.
 | 10 | Backtest / dashboard | **Complete** |
 | 11 | Opt-in advisory alert loop | **Complete** |
 | 12 | Server deployment (Docker Compose) | **Complete** |
+| 13 | Optional AI review slot (`hunt`) | **Complete** |
 
 Phase 1 contains no scanner and no scoring engine. Phase 2 adds an
 **observation-only** scanner: it records what the market and the chain say, with
@@ -58,7 +59,10 @@ sends the top risk-approved opportunities as outbound advisories, and records
 deliveries so a token is not announced twice in the same window. Phase 12 adds a
 Docker Compose deployment for `scan`, `social` and `alerts`; a GitHub Action
 publishes the image to `ghcr.io/aglegendery/coinhunter:latest`. The alert loop never
-trades, signs or reads chat input; scores remain experimental ranks.
+trades, signs or reads chat input; scores remain experimental ranks. Phase 13 adds an
+opt-in AI review slot (`ENABLE_AI_ANALYSIS=true`) for `hunt`, supporting `openai`,
+`anthropic` and OpenAI-compatible `codex` endpoints with provenance stored in
+`ai_reviews` and fail-closed gating when `AI_REQUIRED=true`.
 
 ## Requirements
 
@@ -71,7 +75,7 @@ trades, signs or reads chat input; scores remain experimental ranks.
 ```bash
 npm install
 cp .env.example .env        # loaded from the repo root; empty placeholders are safe
-npm run db:migrate          # creates data/pump-ai-hunter.db with 22 tables
+npm run db:migrate          # creates data/pump-ai-hunter.db with 23 tables
 npm run doctor              # offline health check, no network access
 npm run scan:once           # one discovery window + one market cycle (network)
 npm run hunt -- --no-refresh # score stored observations, no network
@@ -218,6 +222,7 @@ src/
   monitoring/   source registry, data-quality gate, offline health, live probe
   alerts/       opt-in advisory tick (hunt + recommend + outbound delivery)
   delivery/     outbound-only Telegram client and shared advisory formatters
+  ai/           opt-in AI review slot (openai | anthropic | codex) for hunt
   cli/          doctor, status, migrate, scan, social, hunt, risk, recommend,
                 telegram, alerts, trades, paper, backtest commands
   index.ts      command dispatcher
@@ -299,6 +304,16 @@ scoring. Current market adapters do not populate `unique_buyers`, so buyer growt
 usually absent; social mentions only appear when a feed has produced a trend for the
 exact mint. Scores are experimental research ranks, not probabilities of profit.
 `hunt` never signs, trades or accepts a wallet secret.
+
+### Optional AI review slot (`ENABLE_AI_ANALYSIS`)
+
+By default `ENABLE_AI_ANALYSIS=false` and `hunt` makes zero LLM calls. When enabled
+with `AI_PROVIDER=openai|anthropic|codex` and `AI_API_KEY`, `hunt` (and commands that
+compose it: `recommend`, `telegram`, `alerts`) sends each candidate that already passed
+the deterministic data-quality, hard-block and score gates for a bounded second-opinion
+review, storing the verdict and external provenance in `ai_reviews`. AI reviews never
+alter the deterministic `opportunity` or `rugRisk` ranks and never estimate probability
+of profit; with `AI_REQUIRED=true`, unavailable or `unfavorable` verdicts fail closed.
 
 ## Risk policy (`risk`)
 

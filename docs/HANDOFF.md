@@ -12,10 +12,11 @@ and file ownership in [BUILD-MAP.md](BUILD-MAP.md).
    network in tests, append-only migrations.
 2. Read `CURRENTSTATE.md` for the verified snapshot. **Phases 5–10 are already
    implemented and passing** — do not rewrite them or "rediscover" their design.
-3. All roadmap phases (1–12) are complete. Phase 11 is the opt-in advisory
-   `alerts` loop; Phase 12 is Docker Compose deployment. Remaining work is operator
-   validation of the experimental research thresholds, not new features. Do not
-   activate unvalidated rules silently.
+3. All roadmap phases (1–13) are complete. Phase 11 is the opt-in advisory
+   `alerts` loop; Phase 12 is Docker Compose deployment; Phase 13 is the opt-in
+   AI review slot (`src/ai/`) for `hunt`. Remaining work is operator validation
+   of the experimental research thresholds, not new features. Do not activate
+   unvalidated rules silently.
 4. Open the relevant `BUILD-MAP.md` section to find the exact files to touch.
 5. Re-run the four checks before editing so you have a clean baseline.
 
@@ -23,7 +24,7 @@ and file ownership in [BUILD-MAP.md](BUILD-MAP.md).
 npm run typecheck && npm test && npm run build && npm run scan:secrets
 ```
 
-Last verified result: 29 test files / 334 tests passed; secret scan clean.
+Last verified result: 30 test files / 345 tests passed; secret scan clean.
 
 ## What is safe to assume
 
@@ -33,9 +34,9 @@ Last verified result: 29 test files / 334 tests passed; secret scan clean.
 - `delivery/telegram.ts` is outbound-only: no `getUpdates`, no chat command surface.
   The bot token is a delivery credential, never a wallet secret, and is never printed.
 - `hunt` is `hunt-0.1.0`, deterministic, with opportunity and rug risk kept separate.
-- 22 application tables in 7 applied migrations; migrations are auto-discovered by
-  sorted filename in `src/database/client.ts` and checksummed — append `008_*.sql`,
-  never edit 001–007.
+- 23 application tables in 8 applied migrations; migrations are auto-discovered by
+  sorted filename in `src/database/client.ts` and checksummed — append `009_*.sql`,
+  never edit 001–008.
 - The DB is `data/pump-ai-hunter.db`; `npm run build` writes `dist/`.
 - The workspace has no git history; describe work by file path.
 - `trades` and `trade_events` are written only by `repositories/manual-trades.repository.ts`

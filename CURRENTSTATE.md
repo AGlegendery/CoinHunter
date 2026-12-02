@@ -1,6 +1,6 @@
 # Verified current state — Pump AI Hunter
 
-Snapshot taken **2026-11-30** from `/home/aglegend/pump.Auto`.
+Snapshot taken **2026-12-02** from `/home/aglegend/pump.Auto`.
 This file is the single source of truth for *what actually exists and was verified*.
 Do not update it from inspection alone: run the four checks below and paste the
 results. For what comes next see [ROADMAP.md](ROADMAP.md); for where files live see
@@ -13,9 +13,16 @@ All four commands were run from the repository root with no network access:
 | Check | Result |
 | --- | --- |
 | `npm run typecheck` | passed (no errors) |
-| `npm test` | **29 test files / 334 tests passed**, all offline; `tests/cli.test.ts` spawns the real CLI as a child process |
+| `npm test` | **30 test files / 345 tests passed**, all offline; `tests/cli.test.ts` spawns the real CLI as a child process |
 | `npm run build` | passed; migrations copied to `dist/database/migrations` |
 | `npm run scan:secrets` | `Secret scan: clean (no credential shapes found).` |
+
+Local workspace verification (2026-12-02):
+
+| Command | Result |
+| --- | --- |
+| `npm run db:migrate` | applied `008_ai_reviews`; schema version 8, 23 tables |
+| `npm run doctor` | OK; shows `ai` check, 23 application tables, and the eight migrations |
 
 Live operator-style smoke tests (2026-12-01, keyless and bounded, on a copy of the DB
 at `/tmp/opencode/alertcheck` for the policy change):
@@ -55,6 +62,7 @@ consult; describe changes by file path.
 | 10 | Backtest / dashboard | Complete | `npm run backtest -- --json`, `tests/backtest.test.ts` (11 tests) |
 | 11 | Opt-in advisory alert loop | Complete | `npm run alerts:once -- --dry-run`, `tests/alerts.test.ts`, `tests/alert-deliveries.test.ts` |
 | 12 | Server deployment | Complete | `Dockerfile`, `docker-compose.yml`, `docs/DEPLOYMENT.md` |
+| 13 | Optional AI review slot (`hunt`) | Complete | `ENABLE_AI_ANALYSIS=true`, `src/ai/client.ts`, `src/ai/review.ts`, `008_ai_reviews.sql`, `tests/ai.test.ts` |
 
 "Baseline complete" means deterministic, tested and safe, **not** validated as a
 profit model. Research values remain experimental in
@@ -79,6 +87,7 @@ profit model. Research values remain experimental in
 | Alert tick | `src/alerts/engine.ts` | opt-in advisory loop; top-N proposals, one message per chat, dedupe per mint/window; no trading |
 | Alert ledger | `src/database/repositories/alert-deliveries.repository.ts` | `sent`/`failed` audit only; never writes a signal, trade or portfolio row |
 | Advisory formatter | `src/delivery/alert-message.ts` | shared by `telegram` and `alerts`; scores/R:R visible, manual-execution notice always present |
+| AI review slot | `src/ai/client.ts`, `src/ai/review.ts` | opt-in (`ENABLE_AI_ANALYSIS`); `openai`/`anthropic`/`codex`; fail-closed when `AI_REQUIRED=true` |
 
 ## What Phase 5 actually delivers
 
@@ -198,9 +207,27 @@ profit model. Research values remain experimental in
 - `docs/DEPLOYMENT.md` documents host setup, policy configuration, dry runs,
   profiles, backups and secret hygiene.
 
+## What Phase 13 actually delivers
+
+- Opt-in AI review slot (`ENABLE_AI_ANALYSIS=false` by default) supporting three
+  provider slots: `openai`, `anthropic`, and OpenAI-compatible `codex`.
+- `buildHuntAiReviewInputs` in `src/scanner/hunt.ts` runs deterministic scoring
+  first and passes real `opportunityScore`, `rugRiskScore`, `confidence`, `reasons`,
+  `risks` and extracted features into `prepareAiReviews` (`src/ai/review.ts`) only
+  for candidates that already passed the data-quality, hard-block and score gates.
+- Reviews are persisted with external provenance in `ai_reviews` (`008_ai_reviews.sql`)
+  without modifying `ai_analyses` or `signals` scores.
+- With `AI_REQUIRED=true`, missing, `unavailable` or `unfavorable` reviews fail closed
+  and block the target before any signal is created.
+- `AI_API_KEY` is never logged, printed in CLI/status output, or leaked in error
+  details (`REQUEST_FAILED` / `HTTP_*` / `INVALID_RESPONSE`).
+- Offline tests (`tests/ai.test.ts`, 9 tests) cover all three providers, schema
+  validation, key non-disclosure, real feature input wiring, provenance persistence,
+  `AI_REQUIRED` blocking, and `hunt`/`recommend`/`telegram`/`alerts`/`status` output.
+
 ## Data and schema
 
-- 22 application tables across 7 migrations (`001_init.sql` … `007_alerts.sql`),
+- 23 application tables across 8 migrations (`001_init.sql` … `008_ai_reviews.sql`),
   all `STRICT`, all money USD-only; `schema_migrations` is metadata and not counted.
 - Migration 004 added `min_risk_reward_ratio` and `max_daily_trades` to
   `user_settings` plus indexes on open-token exposure and trade day boundaries.
@@ -210,6 +237,8 @@ profit model. Research values remain experimental in
   `simulated`-only constraint; it is isolated from the real portfolio.
 - Migration 007 added `alert_deliveries` with `sent`/`failed` status and a
   per-(dedupe-key, chat, status) unique index; it is isolated from `trades`.
+- Migration 008 added `ai_reviews` linked to `ai_analyses` with external provenance;
+  deterministic scores stay unchanged.
 - `signals.status` allows `rejected|watchlist|proposed|accepted|expired`;
   `suggested_investment_usd` is nullable.
 - `trades` and `trade_events` are written only by the manual-trade writer; the risk
@@ -242,12 +271,12 @@ profit model. Research values remain experimental in
 
 ## Open items for the next agent
 
-1. All roadmap phases (1–12) are implemented. Remaining work is operational
+1. All roadmap phases (1–13) are implemented. Remaining work is operational
    validation by the operator, not more features. Research thresholds stay
    experimental until explicitly validated. Before automated delivery, the
    operator must configure the risk policy and confirm dry-run output.
 2. Confirm every new command is manual, offline-testable and prints an advisory notice.
-3. If new schema is needed, append `008_*.sql` (auto-discovered by sorted filename
+3. If new schema is needed, append `009_*.sql` (auto-discovered by sorted filename
    in `src/database/client.ts`) and add schema tests; never edit applied migrations.
 4. Re-run all four verification commands and update this file's evidence table and
    phase status before declaring anything complete.

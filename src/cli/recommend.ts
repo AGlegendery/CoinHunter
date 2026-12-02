@@ -1,3 +1,5 @@
+import { prepareAiReviews } from '../ai/review.js';
+import type { AiClient } from '../ai/types.js';
 import type { AppConfig } from '../config/index.js';
 import { systemClock, type Clock } from '../core/clock.js';
 import { describeError } from '../core/errors.js';
@@ -43,6 +45,8 @@ export interface RecommendCommandOptions {
   readonly print?: (line: string) => void;
   readonly signal?: AbortSignal;
   readonly webSocketFactory?: WebSocketFactory;
+  readonly aiClient?: AiClient;
+  readonly aiFetch?: typeof fetch;
   /** Test override: force refresh off without changing argv. */
   readonly refresh?: boolean;
 }
@@ -105,18 +109,30 @@ export async function runRecommendCommand(
       refreshError = outcome.error;
     }
 
+    const clock = options.clock ?? systemClock;
+    const aiReviews = await prepareAiReviews({
+      database,
+      config: options.config,
+      clock,
+      client: options.aiClient,
+      fetch: options.aiFetch,
+      signal: options.signal,
+      limit: args.limit,
+    });
+
     const huntResult = runHunt({
       database,
       config: options.config,
-      clock: options.clock ?? systemClock,
+      clock,
       logger,
       limit: args.limit,
+      aiReviews,
     });
 
     const result = buildRecommendations({
       database,
       targets: huntResult.targets,
-      clock: options.clock ?? systemClock,
+      clock,
     });
 
     if (args.json) {
@@ -249,6 +265,12 @@ function formatRecommendation(index: number, item: Recommendation): string {
     );
   }
 
+  if (item.aiReview) {
+    lines.push(
+      `   ai=${item.aiReview.provider}/${item.aiReview.model}  ` +
+        `verdict=${item.aiReview.verdict ?? 'unavailable'}  ${item.aiReview.summary}`,
+    );
+  }
   for (const reason of item.reasons.slice(0, 6)) lines.push(`   + ${reason}`);
   for (const risk of item.risks.slice(0, 6)) lines.push(`   - ${risk}`);
   for (const blocker of item.blockers.slice(0, 8)) lines.push(`   ! ${blocker}`);

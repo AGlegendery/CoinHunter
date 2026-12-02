@@ -360,7 +360,7 @@ describe('manual list and schema', () => {
   it('applies migration 005 with a unique dedupe key and manual-only source', () => {
     const database = createTestDatabase();
     expect(getAppliedMigrationVersions(database)).toContain('005_manual_trades');
-    expect(listUserTables(database)).toHaveLength(22);
+    expect(listUserTables(database)).toHaveLength(23);
 
     const columns = database.driver.all<{ name: string }>('PRAGMA table_info(trades)');
     expect(columns.map((column) => column.name)).toContain('dedupe_key');

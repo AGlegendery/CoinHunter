@@ -1,3 +1,4 @@
+import type { AiReview, AiReviewInput } from '../ai/types.js';
 import type { AppConfig } from '../config/index.js';
 import type { Thresholds } from '../config/thresholds.js';
 import { MINUTE_MS, systemClock, type Clock } from '../core/clock.js';
@@ -6,6 +7,7 @@ import type { Logger } from '../core/logger.js';
 import type { DataQuality, Provenance } from '../core/types.js';
 import type { Database } from '../database/client.js';
 import {
+  insertAiReview,
   insertAnalysis,
   insertSignal,
   type FeatureInput,
@@ -90,6 +92,7 @@ export interface HuntTarget {
   readonly reviewAtMs: number;
   readonly reasons: readonly string[];
   readonly risks: readonly string[];
+  readonly aiReview?: AiReview | null;
   readonly analysisId: number | null;
   readonly signalId: number | null;
 }
@@ -103,6 +106,7 @@ export interface HuntSkipped {
   readonly opportunityScore: number | null;
   readonly rugRiskScore: number | null;
   readonly confidence: number | null;
+  readonly aiReview?: AiReview | null;
 }
 
 export interface HuntResult {
@@ -124,6 +128,8 @@ export interface HuntOptions {
   readonly thresholds?: Thresholds;
   /** Candidate limit override; defaults to signal.hunt.candidateLimit. */
   readonly limit?: number;
+  /** Optional pre-fetched advisory AI reviews keyed by token mint. */
+  readonly aiReviews?: ReadonlyMap<string, AiReview>;
 }
 
 interface CandidateFeatures {
@@ -152,11 +158,64 @@ interface CandidateEvaluation {
   readonly target: HuntTarget | null;
 }
 
+export function buildHuntAiReviewInputs(
+  options: Omit<HuntOptions, 'aiReviews'>,
+): readonly AiReviewInput[] {
+  const clock = options.clock ?? systemClock;
+  const nowMs = clock.nowMs();
+  const thresholds = options.thresholds ?? options.config.thresholds;
+  const limit = options.limit ?? thresholds.signal.hunt.candidateLimit;
+
+  const candidates = selectHuntCandidates(options.database, {
+    nowMs,
+    minAgeMs: thresholds.signal.hunt.minAgeMinutes * MINUTE_MS,
+    maxAgeMs: thresholds.signal.hunt.maxAgeMinutes * MINUTE_MS,
+    minLiquidityUsd: thresholds.signal.hunt.minLiquidityUsd,
+    maxMarketCapUsd: thresholds.signal.hunt.maxMarketCapUsd,
+    includeGraduated: thresholds.signal.hunt.includeGraduated,
+    limit,
+  });
+
+  const inputs: AiReviewInput[] = [];
+  for (const candidate of candidates) {
+    try {
+      const evaluation = evaluateCandidate({
+        database: options.database,
+        candidate,
+        thresholds,
+        nowMs,
+      });
+      if (evaluation.target === null) continue;
+      inputs.push({
+        mint: candidate.mint,
+        symbol: candidate.symbol,
+        opportunityScore: evaluation.target.opportunityScore,
+        rugRiskScore: evaluation.target.rugRiskScore,
+        confidence: evaluation.target.confidence,
+        liquidityUsd: candidate.liquidity_usd,
+        marketCapUsd: candidate.market_cap_usd,
+        reasons: evaluation.reasonsPositive,
+        risks: evaluation.risks,
+        features: evaluation.features.map((item) => ({
+          name: item.name,
+          label: item.label,
+          rawValue: item.rawValue,
+          normalizedValue: item.normalizedValue,
+        })),
+      });
+    } catch {
+      // Deterministic evaluation errors are surfaced by runHunt itself.
+    }
+  }
+  return inputs;
+}
+
 export function runHunt(options: HuntOptions): HuntResult {
   const clock = options.clock ?? systemClock;
   const startedAtMs = clock.nowMs();
   const thresholds = options.thresholds ?? options.config.thresholds;
   const limit = options.limit ?? thresholds.signal.hunt.candidateLimit;
+  const aiRequired = options.config.env.ENABLE_AI_ANALYSIS && options.config.env.AI_REQUIRED;
 
   const candidates = selectHuntCandidates(options.database, {
     nowMs: startedAtMs,
@@ -219,6 +278,53 @@ export function runHunt(options: HuntOptions): HuntResult {
         continue;
       }
 
+      const aiReview = options.aiReviews?.get(candidate.mint) ?? null;
+      if (aiReview !== null) {
+        insertAiReview(options.database, {
+          analysisId,
+          tokenMint: candidate.mint,
+          provider: aiReview.provider,
+          model: aiReview.model,
+          verdict: aiReview.verdict,
+          confidence: aiReview.confidence,
+          summary: aiReview.summary,
+          reasons: aiReview.reasons,
+          risks: aiReview.risks,
+          failureCode: aiReview.failureCode,
+          source: `ai:${aiReview.provider}`,
+          sourceFetchedAtMs: aiReview.fetchedAtMs,
+          sourceStatus:
+            aiReview.status === 'ok'
+              ? 'ok'
+              : aiReview.failureCode === 'NOT_CONFIGURED'
+                ? 'unknown'
+                : 'failed',
+          dataQuality: aiReview.dataQuality,
+        });
+      }
+
+      const aiBlockReason = evaluateAiGate(aiRequired, aiReview);
+      if (aiBlockReason !== null) {
+        skipped.push({
+          mint: candidate.mint,
+          symbol: candidate.symbol,
+          status: 'filtered',
+          dataQuality: evaluation.dataQuality,
+          reasons: [aiBlockReason],
+          opportunityScore: evaluation.opportunityScore,
+          rugRiskScore: evaluation.rugRiskScore,
+          confidence: evaluation.confidence,
+          aiReview,
+        });
+        continue;
+      }
+
+      const { reasons, risks } = mergeAiNotes(
+        evaluation.target.reasons,
+        evaluation.target.risks,
+        aiReview,
+      );
+
       const signalId = insertSignal(options.database, {
         tokenMint: candidate.mint,
         analysisId,
@@ -234,12 +340,12 @@ export function runHunt(options: HuntOptions): HuntResult {
         target2Usd: evaluation.target.target2Usd,
         target3Usd: evaluation.target.target3Usd,
         reviewAtMs: evaluation.target.reviewAtMs,
-        reasons: evaluation.target.reasons,
-        risks: evaluation.target.risks,
+        reasons,
+        risks,
         dedupeKey: `hunt:${candidate.mint}:${analysisId}`,
       });
       signalsWritten += 1;
-      targets.push({ ...evaluation.target, analysisId, signalId });
+      targets.push({ ...evaluation.target, reasons, risks, aiReview, analysisId, signalId });
     } catch (error) {
       skipped.push({
         mint: candidate.mint,
@@ -996,6 +1102,37 @@ function unique(values: readonly string[]): string[] {
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, value));
+}
+
+function evaluateAiGate(aiRequired: boolean, review: AiReview | null): string | null {
+  if (!aiRequired) return null;
+  if (review === null || review.status !== 'ok') {
+    const code = review?.failureCode ?? 'NOT_PROVIDED';
+    return `ai_review_unavailable (${code})`;
+  }
+  if (review.verdict === 'unfavorable') {
+    return `ai_review_unfavorable: ${review.summary}`;
+  }
+  return null;
+}
+
+function mergeAiNotes(
+  baseReasons: readonly string[],
+  baseRisks: readonly string[],
+  review: AiReview | null,
+): { readonly reasons: readonly string[]; readonly risks: readonly string[] } {
+  if (review === null) return { reasons: baseReasons, risks: baseRisks };
+  if (review.status !== 'ok') {
+    return {
+      reasons: baseReasons,
+      risks: [...baseRisks, `ai_review_unavailable (${review.failureCode ?? 'unknown'})`],
+    };
+  }
+  const line = `ai(${review.provider}/${review.model}): ${review.verdict} - ${review.summary}`;
+  if (review.verdict === 'unfavorable') {
+    return { reasons: baseReasons, risks: [...baseRisks, line] };
+  }
+  return { reasons: [...baseReasons, line], risks: baseRisks };
 }
 
 function clamp01(value: number): number {

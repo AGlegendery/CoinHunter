@@ -309,9 +309,9 @@ describe('paper listing and isolation', () => {
     expect(listPaperTrades(database)).toHaveLength(1);
   });
 
-  it('stores only simulated values in a STRICT table with 22 application tables', () => {
+  it('stores only simulated values in a STRICT table with 23 application tables', () => {
     const database = createTestDatabase();
-    expect(listUserTables(database)).toHaveLength(22);
+    expect(listUserTables(database)).toHaveLength(23);
     expect(listUserTables(database)).toContain('paper_trades');
     seedToken(database, MINT);
     const columns = database.driver.all<{ name: string }>('PRAGMA table_info(paper_trades)');

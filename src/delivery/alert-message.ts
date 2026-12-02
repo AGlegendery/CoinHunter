@@ -46,6 +46,11 @@ export function formatTelegramMessage(result: RecommendationResult, nowMs: numbe
     const detail =
       item.blockers[0] ?? item.reasons[0] ?? item.risks[0] ?? 'no further detail';
     lines.push(`   ${detail}`);
+    if (item.aiReview) {
+      lines.push(
+        `   AI (${item.aiReview.verdict ?? 'unavailable'}): ${item.aiReview.summary}`,
+      );
+    }
   }
   if (lines.length === 0) {
     lines.push('No target passed the hunt data-quality and score gates.');
@@ -110,6 +115,11 @@ export function formatAlertMessage(options: AlertMessageOptions): string {
     );
     const detail = item.reasons[0] ?? item.risks[0] ?? 'no further detail';
     lines.push(`   ${detail}`);
+    if (item.aiReview) {
+      lines.push(
+        `   AI (${item.aiReview.verdict ?? 'unavailable'}): ${item.aiReview.summary}`,
+      );
+    }
   }
   if (lines.length === 0) {
     lines.push('No risk-approved target passed the evidence gates. Nothing was announced.');

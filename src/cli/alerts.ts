@@ -1,3 +1,4 @@
+import type { AiClient } from '../ai/types.js';
 import type { Env } from '../config/env.js';
 import type { AppConfig } from '../config/index.js';
 import { runAlertTick, type AlertTickResult } from '../alerts/engine.js';
@@ -83,6 +84,8 @@ export interface AlertsCommandOptions {
   /** Injected client for offline tests; production uses the Bot API client. */
   readonly client?: TelegramClient;
   readonly fetch?: typeof fetch;
+  readonly aiClient?: AiClient;
+  readonly aiFetch?: typeof fetch;
   /** Injected tick for deterministic loop tests. */
   readonly tick?: (options: {
     readonly database: Database;
@@ -221,6 +224,8 @@ export async function runAlertsCommand(options: AlertsCommandOptions): Promise<n
             signal: options.signal,
             client: options.client,
             fetch: options.fetch,
+            aiClient: options.aiClient,
+            aiFetch: options.aiFetch,
             topN: args.topN,
             dryRun: args.dryRun,
           });

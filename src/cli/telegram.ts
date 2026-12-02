@@ -1,3 +1,5 @@
+import { prepareAiReviews } from '../ai/review.js';
+import type { AiClient } from '../ai/types.js';
 import type { AppConfig } from '../config/index.js';
 import { parseTelegramChatIds } from '../config/env.js';
 import { systemClock, type Clock } from '../core/clock.js';
@@ -85,6 +87,8 @@ export interface TelegramCommandOptions {
   readonly client?: TelegramClient;
   /** Injected into the default client when no client is supplied. */
   readonly fetch?: typeof fetch;
+  readonly aiClient?: AiClient;
+  readonly aiFetch?: typeof fetch;
 }
 
 export async function runTelegramCommand(options: TelegramCommandOptions): Promise<number> {
@@ -142,7 +146,22 @@ export async function runTelegramCommand(options: TelegramCommandOptions): Promi
 
   try {
     const nowMs = clock.nowMs();
-    const huntResult = runHunt({ database, config: options.config, clock, limit: args.limit });
+    const aiReviews = await prepareAiReviews({
+      database,
+      config: options.config,
+      clock,
+      client: options.aiClient,
+      fetch: options.aiFetch,
+      signal: options.signal,
+      limit: args.limit,
+    });
+    const huntResult = runHunt({
+      database,
+      config: options.config,
+      clock,
+      limit: args.limit,
+      aiReviews,
+    });
     const result = buildRecommendations({ database, targets: huntResult.targets, clock });
     const message = formatTelegramMessage(result, nowMs);
 

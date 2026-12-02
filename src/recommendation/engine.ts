@@ -1,3 +1,4 @@
+import type { AiReview } from '../ai/types.js';
 import type { Clock } from '../core/clock.js';
 import { systemClock } from '../core/clock.js';
 import type { Database } from '../database/client.js';
@@ -61,6 +62,7 @@ export interface Recommendation {
   readonly risks: readonly string[];
   readonly blockers: readonly string[];
   readonly warnings: readonly string[];
+  readonly aiReview?: AiReview | null;
   readonly signalId: number | null;
   readonly risk: RiskDecision;
 }
@@ -265,6 +267,7 @@ function buildRecommendation(input: {
     risks: target.risks,
     blockers: decision.blockers,
     warnings,
+    aiReview: target.aiReview ?? null,
     signalId: target.signalId,
     risk: decision,
   };

@@ -1,3 +1,5 @@
+import { prepareAiReviews } from '../ai/review.js';
+import type { AiClient } from '../ai/types.js';
 import type { AppConfig } from '../config/index.js';
 import { parseTelegramChatIds } from '../config/env.js';
 import { systemClock, type Clock } from '../core/clock.js';
@@ -41,6 +43,8 @@ export interface AlertEngineOptions {
   /** Injected in tests; production creates the outbound-only Bot API client. */
   readonly client?: TelegramClient;
   readonly fetch?: typeof fetch;
+  readonly aiClient?: AiClient;
+  readonly aiFetch?: typeof fetch;
   readonly topN?: number;
   readonly dedupeWindowMs?: number;
   readonly dryRun?: boolean;
@@ -73,7 +77,22 @@ export async function runAlertTick(options: AlertEngineOptions): Promise<AlertTi
   if (options.signal?.aborted) return empty('aborted before analysis', true);
   if (recipients.length === 0) return empty('no numeric chat recipients configured');
 
-  const hunt = runHunt({ database: options.database, config: options.config, clock, limit: topN });
+  const aiReviews = await prepareAiReviews({
+    database: options.database,
+    config: options.config,
+    clock,
+    client: options.aiClient,
+    fetch: options.aiFetch,
+    signal: options.signal,
+    limit: topN,
+  });
+  const hunt = runHunt({
+    database: options.database,
+    config: options.config,
+    clock,
+    limit: topN,
+    aiReviews,
+  });
   const result = buildRecommendations({ database: options.database, targets: hunt.targets, clock });
   const selected = selectTopProposals(result, topN);
   if (selected.length === 0) {
